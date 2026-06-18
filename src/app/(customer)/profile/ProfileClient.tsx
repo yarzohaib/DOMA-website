@@ -1,8 +1,9 @@
 'use client'
 
-import React, { useEffect, useState, useTransition } from 'react'
+import React, { useEffect, useState, useTransition, useCallback } from 'react'
 import { useAuth } from '@/contexts/auth-context'
 import { useRouter } from 'next/navigation'
+import Image from 'next/image'
 import {
   fetchCustomerProfile,
   updateCustomerProfile,
@@ -15,6 +16,15 @@ import type {
   Order,
 } from '@/lib/Types'
 import Link from 'next/link'
+import { X, Maximize2 } from 'lucide-react'
+
+interface SavedDesign {
+  id: string
+  imageUrl: string
+  prompt?: string
+  roomType?: string
+  createdAt: string
+}
 
 // ─── Shared UI primitives (mirrors checkout page) ─────────────────────────────
 
@@ -105,7 +115,12 @@ export default function ProfileClient({ initialProfile, initialOrders }: Profile
   const [profile, setProfile] = useState<CustomerProfile | null>(initialProfile)
   const [orders, setOrders] = useState<Order[]>(initialOrders)
   const [bootstrapping, setBootstrapping] = useState(!initialProfile)
-  const [activeTab, setActiveTab] = useState<'profile' | 'orders' | 'password'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'orders' | 'password' | 'designs'>('profile')
+  const [designs, setDesigns] = useState<SavedDesign[]>([])
+  const [designsLoading, setDesignsLoading] = useState(false)
+  const [designsError, setDesignsError] = useState<string | null>(null)
+  const [fullscreenDesign, setFullscreenDesign] = useState<SavedDesign | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [isSaving, startSaving] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
@@ -148,6 +163,55 @@ export default function ProfileClient({ initialProfile, initialOrders }: Profile
       setFormData({ Name: profile.Name ?? '', phone: profile.phone ?? '' })
     }
   }, [profile])
+
+  const fetchDesigns = useCallback(async () => {
+    setDesignsLoading(true)
+    setDesignsError(null)
+    try {
+      const token = localStorage.getItem('authToken') || localStorage.getItem('token')
+      const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'
+      const res = await fetch(`${BASE}/api/customer/ai-redesigns`, {
+        headers: { ...(token ? { Authorization: `JWT ${token}` } : {}) },
+        cache: 'no-store',
+      })
+      if (!res.ok) throw new Error('Failed to load designs')
+      const data = await res.json()
+      setDesigns(data.redesigns ?? [])
+    } catch (err) {
+      setDesignsError(err instanceof Error ? err.message : 'Could not load saved designs')
+    } finally {
+      setDesignsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === 'designs' && designs.length === 0 && !designsLoading) {
+      fetchDesigns()
+    }
+  }, [activeTab, designs.length, designsLoading, fetchDesigns])
+
+  const handleDeleteDesign = async (id: string) => {
+    setDeletingId(id)
+    try {
+      const token = localStorage.getItem('authToken') || localStorage.getItem('token')
+      const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'
+      const res = await fetch(`${BASE}/api/customer/ai-redesigns`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `JWT ${token}` } : {}),
+        },
+        body: JSON.stringify({ redesignId: id }),
+      })
+      if (!res.ok) throw new Error('Delete failed')
+      setDesigns((prev) => prev.filter((d) => d.id !== id))
+      if (fullscreenDesign?.id === id) setFullscreenDesign(null)
+    } catch {
+      setDesignsError('Could not delete design. Please try again.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   const handleProfileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }))
@@ -210,6 +274,33 @@ export default function ProfileClient({ initialProfile, initialOrders }: Profile
 
   return (
     <div className="min-h-screen bg-white pt-8 pb-16 px-4 sm:px-6 lg:px-8">
+
+      {/* Fullscreen design overlay */}
+      {fullscreenDesign && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center"
+          onClick={() => setFullscreenDesign(null)}
+        >
+          <button
+            className="absolute top-5 right-5 text-white/60 hover:text-white bg-white/10 hover:bg-white/20 rounded-full p-2.5 transition-colors"
+            onClick={() => setFullscreenDesign(null)}
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <div className="relative w-full h-full max-w-5xl max-h-[90vh] mx-6 my-10">
+            <Image
+              src={fullscreenDesign.imageUrl}
+              alt="Saved design"
+              fill
+              className="object-contain"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+          <p className="absolute bottom-5 text-white/30 text-xs tracking-widest uppercase">
+            Click anywhere to close
+          </p>
+        </div>
+      )}
       <div className="max-w-4xl mx-auto">
 
         {/* Back link */}
@@ -242,7 +333,7 @@ export default function ProfileClient({ initialProfile, initialOrders }: Profile
         {/* Tabs */}
         <div className="mb-8 border-b border-gray-100">
           <div className="flex">
-            {(['profile', 'orders', 'password'] as const).map((tab) => (
+            {(['profile', 'orders', 'designs', 'password'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -252,7 +343,7 @@ export default function ProfileClient({ initialProfile, initialOrders }: Profile
                     : 'border-transparent text-[#1A3126]/40 hover:text-[#1A3126]'
                 }`}
               >
-                {tab === 'password' ? 'Security' : tab === 'orders' ? 'Orders' : 'Profile'}
+                {tab === 'password' ? 'Security' : tab === 'orders' ? 'Orders' : tab === 'designs' ? 'My Designs' : 'Profile'}
               </button>
             ))}
           </div>
@@ -369,6 +460,86 @@ export default function ProfileClient({ initialProfile, initialOrders }: Profile
               )}
             </div>
           )
+        )}
+
+        {/* Designs Tab */}
+        {activeTab === 'designs' && (
+          <div className="bg-white border border-gray-100 p-6 sm:p-8">
+            <SectionHeading n={3} label="My Saved Designs" />
+            {designsLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {[1,2,3,4,5,6].map((i) => (
+                  <div key={i} className="aspect-square bg-gray-100 animate-pulse rounded-xl" />
+                ))}
+              </div>
+            ) : designsError ? (
+              <div className="text-center py-12">
+                <p className="text-sm text-red-500 mb-4">{designsError}</p>
+                <button
+                  onClick={fetchDesigns}
+                  className="text-xs font-semibold text-[#BB4E2C] hover:text-[#1A3126] uppercase tracking-wide transition-colors"
+                >
+                  Try Again
+                </button>
+              </div>
+            ) : designs.length === 0 ? (
+              <div className="text-center py-12">
+                <p className="text-sm text-[#1A3126]/50 mb-6">You haven&#39;t saved any designs yet.</p>
+                <Link
+                  href="/room-redesign"
+                  className="inline-block bg-[#BB4E2C] hover:bg-[#1A3126] text-white text-sm font-semibold px-6 py-3 transition-colors tracking-wide uppercase"
+                >
+                  Try DOMA Redesign
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {designs.map((design) => (
+                  <div
+                    key={design.id}
+                    className="group relative aspect-square rounded-xl overflow-hidden bg-gray-100"
+                  >
+                    <button
+                      onClick={() => setFullscreenDesign(design)}
+                      className="absolute inset-0 focus:outline-none"
+                      aria-label="View fullscreen"
+                    >
+                      <Image
+                        src={design.imageUrl}
+                        alt="Saved design"
+                        fill
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors duration-300 flex items-center justify-center">
+                        <Maximize2 className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                      </div>
+                    </button>
+
+                    {/* Delete button */}
+                    <button
+                      onClick={() => handleDeleteDesign(design.id)}
+                      disabled={deletingId === design.id}
+                      className="absolute top-2 right-2 z-10 bg-black/60 hover:bg-red-600 disabled:bg-black/40
+                                 text-white rounded-full p-1.5 opacity-0 group-hover:opacity-100
+                                 transition-all duration-200"
+                      aria-label="Delete design"
+                    >
+                      {deletingId === design.id
+                        ? <svg className="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                        : <X className="w-3.5 h-3.5" />
+                      }
+                    </button>
+
+                    <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/60 to-transparent px-3 py-2 pointer-events-none">
+                      <p className="text-white text-[10px] tracking-wide">
+                        {new Date(design.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {/* Password Tab */}

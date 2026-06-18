@@ -29,22 +29,16 @@ export default async function LoginPage({
             </div>
 
             {/* Left side */}
-            <div className="hidden lg:flex lg:w-1/2 bg-foreground text-background flex-col items-center justify-center p-8 relative">
-                {/* Desktop Logo */}
-                <Link href="/" className="absolute top-8 left-8">
-                    <div className="w-56 h-14 relative">
-                        <Image
-                            src="/DomaW.png"
-                            alt="Company Logo"
-                            fill
-                            sizes="20vw"
-                            className="object-contain"
-                        />
-                    </div>
-                </Link>
-
-                <h2 className="text-5xl font-medium font-serif mb-4">Welcome back!</h2>
-                <p className="text-xl text-background/70 text-center">Enter your credentials to access your {role} account</p>
+            <div className="hidden lg:flex lg:w-1/2 bg-foreground items-center justify-center p-8">
+                <div className="w-full h-full relative">
+                    <Image
+                        src="/DomaW.png"
+                        alt="Company Logo"
+                        fill
+                        sizes="40vw"
+                        className="object-contain"
+                    />
+                </div>
             </div>
 
             {/* Right side - Form */}

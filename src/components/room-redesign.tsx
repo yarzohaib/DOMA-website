@@ -3,9 +3,7 @@
 import { useState, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Upload, Sparkles, RefreshCw, ShoppingBag, X, Maximize2 } from 'lucide-react'
-
-type RoomStyle = 'modern' | 'minimalist' | 'bohemian' | 'scandinavian' | 'industrial' | 'contemporary'
+import { Upload, Sparkles, RefreshCw, ShoppingBag, X, Maximize2, Bookmark, BookmarkCheck } from 'lucide-react'
 
 interface MatchedProduct {
   item: string
@@ -24,24 +22,16 @@ interface RedesignResult {
   matchedProducts: MatchedProduct[]
 }
 
-const STYLES: { value: RoomStyle; label: string }[] = [
-  { value: 'modern', label: 'Modern' },
-  { value: 'minimalist', label: 'Minimalist' },
-  { value: 'bohemian', label: 'Bohemian' },
-  { value: 'scandinavian', label: 'Scandinavian' },
-  { value: 'industrial', label: 'Industrial' },
-  { value: 'contemporary', label: 'Contemporary' },
-]
-
 export function RoomRedesign() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
-  const [selectedStyle, setSelectedStyle] = useState<RoomStyle>('modern')
   const [customPrompt, setCustomPrompt] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [result, setResult] = useState<RedesignResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const processFile = (file: File) => {
@@ -85,7 +75,6 @@ export function RoomRedesign() {
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({
           image: selectedImage,
-          style: selectedStyle,
           ...(customPrompt.trim() && { prompt: customPrompt.trim() }),
         }),
       })
@@ -112,7 +101,31 @@ export function RoomRedesign() {
     setResult(null)
     setError(null)
     setCustomPrompt('')
+    setSaved(false)
     if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const handleSave = async () => {
+    if (!result) return
+    setIsSaving(true)
+    try {
+      const token = localStorage.getItem('authToken') || localStorage.getItem('token')
+      const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'
+      const res = await fetch(`${BASE}/api/customer/ai-redesigns`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `JWT ${token}` } : {}),
+        },
+        body: JSON.stringify({ imageUrl: result.redesignedImage }),
+      })
+      if (!res.ok) throw new Error('Failed to save')
+      setSaved(true)
+    } catch {
+      setError('Could not save design. Please try again.')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -221,33 +234,10 @@ export function RoomRedesign() {
               <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
             </div>
 
-            {/* Style Selector */}
-            <div>
-              <label className="block text-brand-green text-sm font-semibold mb-3 tracking-widest uppercase">
-                Style
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {STYLES.map((style) => (
-                  <button
-                    key={style.value}
-                    onClick={() => setSelectedStyle(style.value)}
-                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200
-                        ${selectedStyle === style.value
-                          ? 'bg-[#BB4E2C] text-[#ffffff] shadow-md'
-                          : 'bg-white text-[#1A3126] border border-[#1A3126]/20 hover:border-[#BB4E2C]/40 hover:text-[#BB4E2C]'
-                        }`}
-                  >
-                    {style.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Custom Prompt */}
             <div>
               <label className="block text-brand-green text-sm font-semibold mb-2 tracking-widest uppercase">
-                Custom Prompt{' '}
-                <span className="normal-case tracking-normal text-brand-green/40 font-normal">(optional)</span>
+                Custom Prompt
               </label>
               <textarea
                 value={customPrompt}
@@ -388,6 +378,23 @@ export function RoomRedesign() {
                 >
                   <Sparkles className="w-4 h-4" />
                   Redesign Again
+                </button>
+                <button
+                  onClick={handleSave}
+                  disabled={isSaving || saved}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2.5
+                             rounded-xl text-sm font-medium transition-colors
+                             ${saved
+                               ? 'bg-brand-green/10 text-brand-green cursor-default'
+                               : 'bg-brand-green/10 hover:bg-brand-green/20 text-brand-green'
+                             }`}
+                >
+                  {saved
+                    ? <><BookmarkCheck className="w-4 h-4" /> Saved</>
+                    : isSaving
+                      ? 'Saving…'
+                      : <><Bookmark className="w-4 h-4" /> Save Design</>
+                  }
                 </button>
               </div>
             )}
