@@ -63,6 +63,7 @@ export default function CheckoutPage() {
     const [processing, setProcessing] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [successMessage, setSuccessMessage] = useState<string | null>(null)
+    const [shippingCost, setShippingCost] = useState<number | null>(null)
 
     const [shippingAddress, setShippingAddress] = useState<CheckoutShippingAddress>({
         firstName: '',
@@ -91,15 +92,67 @@ export default function CheckoutPage() {
         } catch {}
     }, [cartItems])
 
+    const loadVendorDeliveryCharges = async (items: CheckoutItem[]) => {
+        const DEFAULT_CHARGE = 2000
+        try {
+            // Try vendor IDs embedded in cart items first
+            const vendorIds = [...new Set(
+                items.map(i => i.vendor).filter((v): v is string => Boolean(v))
+            )]
+
+            if (vendorIds.length > 0) {
+                const results = await Promise.all(vendorIds.map(id =>
+                    fetch(`${BASE_URL}/api/public-vendors?where[id][equals]=${id}&limit=1`,
+                        { headers: { 'Content-Type': 'application/json' } })
+                        .then(r => r.ok ? r.json() : { docs: [] })
+                        .then((d): number => d.docs?.[0]?.deliveryCharges ?? DEFAULT_CHARGE)
+                        .catch(() => DEFAULT_CHARGE)
+                ))
+                setShippingCost(results.reduce((a, b) => a + b, 0))
+                return
+            }
+
+            // Fallback: fetch products with depth=2 to read vendor.deliveryCharges
+            const productIds = [...new Set(
+                items.map(i => typeof i.product === 'string' ? i.product : '')
+                     .filter(Boolean)
+            )]
+
+            if (productIds.length === 0) { setShippingCost(DEFAULT_CHARGE); return }
+
+            const products = await Promise.all(productIds.map(id =>
+                fetch(`${BASE_URL}/api/public-products?where[id][equals]=${id}&depth=2&limit=1`,
+                    { headers: { 'Content-Type': 'application/json' } })
+                    .then(r => r.ok ? r.json() : { docs: [] })
+                    .then(d => d.docs?.[0] as Product | undefined)
+                    .catch(() => undefined)
+            ))
+
+            const seenVendors = new Set<string>()
+            let total = 0
+            for (const p of products) {
+                const v = p?.vendor
+                if (v && typeof v === 'object' && v.id && !seenVendors.has(v.id)) {
+                    seenVendors.add(v.id)
+                    total += (v as Product['vendor'] & { deliveryCharges?: number })?.deliveryCharges ?? DEFAULT_CHARGE
+                }
+            }
+            setShippingCost(total || DEFAULT_CHARGE)
+        } catch {
+            setShippingCost(DEFAULT_CHARGE)
+        }
+    }
+
     const loadCheckoutData = async () => {
         try {
             setLoading(true)
             setError(null)
 
             const itemsParam = searchParams.get('items')
+            let decodedItems: CheckoutItem[] = []
             if (itemsParam) {
                 try {
-                    const decodedItems = JSON.parse(decodeURIComponent(escape(atob(itemsParam))))
+                    decodedItems = JSON.parse(decodeURIComponent(escape(atob(itemsParam))))
                     setCartItems(decodedItems)
                 } catch (e) {
                     console.error('Failed to decode cart items:', e)
@@ -108,7 +161,10 @@ export default function CheckoutPage() {
                 }
             }
 
-            const profileData = await fetchCustomerProfile()
+            const [profileData] = await Promise.all([
+                fetchCustomerProfile(),
+                loadVendorDeliveryCharges(decodedItems),
+            ])
             if (profileData) {
                 setProfile(profileData)
 
@@ -153,12 +209,12 @@ export default function CheckoutPage() {
 
     const calculateTotals = () => {
         const subtotal = cartItems.reduce((sum, item) => sum + (item.lineTotal || 0), 0)
-        const shippingCost = subtotal > 1000 ? 0 : 100
+        const shipping = shippingCost ?? 2000
         const tax = 0
-        const total = subtotal + shippingCost + tax
+        const total = subtotal + shipping + tax
         return {
             subtotal: parseFloat(subtotal.toFixed(2)),
-            shippingCost: parseFloat(shippingCost.toFixed(2)),
+            shippingCost: parseFloat(shipping.toFixed(2)),
             tax: parseFloat(tax.toFixed(2)),
             total: parseFloat(total.toFixed(2)),
         }
@@ -462,15 +518,16 @@ export default function CheckoutPage() {
                         {/* Submit */}
                         <button
                             type="submit"
-                            disabled={processing || cartItems.length === 0}
+                            disabled={processing || cartItems.length === 0 || shippingCost === null}
                             className="w-full bg-[#BB4E2C] hover:bg-[#1A3126] disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-4 transition-colors text-sm tracking-wide uppercase"
                         >
-                            {processing
-                                ? (paymentMethod === 'safepay' ? 'Redirecting...' : 'Processing...')
-                                : paymentMethod === 'safepay'
-                                    ? `Proceed to Payment — Rs. ${totals.total.toLocaleString()}`
-                                    : `Complete Purchase`
-                            }
+                            {shippingCost === null
+                                ? 'Calculating Shipping...'
+                                : processing
+                                    ? (paymentMethod === 'safepay' ? 'Redirecting...' : 'Processing...')
+                                    : paymentMethod === 'safepay'
+                                        ? `Proceed to Payment — Rs. ${totals.total.toLocaleString()}`
+                                        : `Complete Purchase`}
                         </button>
 
                     </form>
@@ -529,8 +586,12 @@ export default function CheckoutPage() {
                             </div>
                             <div className="flex justify-between text-[#1A3126]/60">
                                 <span>Shipping</span>
-                                <span className={totals.shippingCost === 0 ? 'text-green-600 font-semibold' : ''}>
-                                    {totals.shippingCost === 0 ? 'FREE' : `Rs. ${totals.shippingCost.toLocaleString()}`}
+                                <span className={shippingCost === 0 ? 'text-green-600 font-semibold' : shippingCost === null ? 'text-[#1A3126]/40 italic text-xs' : ''}>
+                                    {shippingCost === null
+                                        ? 'Calculating...'
+                                        : shippingCost === 0
+                                            ? 'FREE'
+                                            : `Rs. ${totals.shippingCost.toLocaleString()}`}
                                 </span>
                             </div>
                             <div className="flex justify-between font-bold text-[#BB4E2C] pt-2 border-t border-gray-100">

@@ -38,6 +38,7 @@ type VendorProfile = {
   contactInfo: ContactInfo
   businessInfo: BusinessInfo
   storeLogo: StoreLogo | null
+  deliveryCharges: number
   createdAt: string
   updatedAt: string
 }
@@ -48,6 +49,7 @@ type UpdatePayload = {
   contactInfo: ContactInfo
   businessInfo: BusinessInfo
   storeLogo?: string | null
+  deliveryCharges?: number
 }
 
 type UploadResponse = {
@@ -99,6 +101,7 @@ export default function VendorProfilePage() {
       businessType: "",
     },
     storeLogo: null,
+    deliveryCharges: 2000,
     createdAt: "",
     updatedAt: "",
   })
@@ -288,6 +291,7 @@ export default function VendorProfilePage() {
         storeDescription: formData.storeDescription.trim(),
         contactInfo: formData.contactInfo,
         businessInfo: formData.businessInfo,
+        deliveryCharges: formData.deliveryCharges,
       }
 
       if (logoData) {
@@ -311,14 +315,13 @@ export default function VendorProfilePage() {
       }
 
       const updatedData: ProfileResponse = await response.json()
-      console.log('âœ… Profile updated successfully')
-      
+
       const profileData: VendorProfile = updatedData.vendor || updatedData
       setVendor(profileData)
       setFormData(profileData)
       setLogoFile(null)
       setIsEditing(false)
-      
+
       // Refresh to get latest data
       await fetchVendorProfile()
       
@@ -540,6 +543,36 @@ export default function VendorProfilePage() {
               <div className="px-4 py-3 font-semibold inline-block capitalize" style={{ backgroundColor: '#1a3126', color: 'white' }}>
                 {formData.status}
               </div>
+            </div>
+
+            {/* Delivery Charges */}
+            <div>
+              <label className="block text-sm font-medium mb-2" style={{ color: '#1a3126' }}>
+                Delivery Charges (PKR)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="50"
+                value={formData.deliveryCharges}
+                onChange={(e) => setFormData(prev => ({
+                  ...prev,
+                  deliveryCharges: parseFloat(e.target.value) || 0,
+                }))}
+                disabled={!isEditing}
+                placeholder="200"
+                className={`w-full px-4 py-3 border ${
+                  isEditing ? "bg-white focus:ring-2 focus:outline-none" : "cursor-not-allowed"
+                }`}
+                style={{
+                  borderColor: '#e5e5e5',
+                  color: '#1a3126',
+                  backgroundColor: isEditing ? 'white' : '#ffffff',
+                }}
+              />
+              <p className="text-xs mt-1" style={{ color: '#1a3126', opacity: 0.6 }}>
+                Shipping cost applied to customer orders. Set to 0 for free delivery.
+              </p>
             </div>
           </CardContent>
         </Card>

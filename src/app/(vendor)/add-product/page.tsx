@@ -1,10 +1,10 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, Trash2, ShoppingBag } from "lucide-react";
+import { Plus, Trash2, ShoppingBag, Star } from "lucide-react";
 import AddProductForm from "@/components/vendor/AddProductForm";
 export const dynamic = 'force-dynamic'
 // ===========================
@@ -52,6 +52,7 @@ interface Product {
   images: ProductImage[];
   category: ProductCategory;
   vendor: ProductVendor;
+  featured?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -198,8 +199,10 @@ export default function VendorProductsPage() {
   };
 
   useEffect(() => {
-    loadProducts();
+    loadProducts(1, 100);
   }, []);
+
+  const featuredCount = products.filter((p) => p.featured).length;
 
   // ===========================
   // RENDER
@@ -272,20 +275,27 @@ export default function VendorProductsPage() {
                   />
                 </div>
 
-                {/* Product Info */}
-                <div className="flex-1 text-center sm:text-left w-full sm:w-auto">
-                  <h2 className="text-lg sm:text-xl font-semibold mb-1 sm:mb-2" style={{ color: '#1A3126' }}>
-                    {product.title}
-                  </h2>
-                  <p className="text-base sm:text-lg font-bold mb-1 sm:mb-2" style={{ color: '#BB4E2C' }}>
-                    Rs. {product.pricing.price.toLocaleString()}
-                  </p>
-                  <p className="text-xs sm:text-sm font-semibold" style={{ 
-                    color: product.inventory.quantity > 0 ? '#1A3126' : '#BB4E2C' 
-                  }}>
-                    {product.inventory.quantity > 0 ? 'â— In Stock' : 'â— Out of Stock'}
-                  </p>
-                </div>
+                 {/* Product Info */}
+                 <div className="flex-1 text-center sm:text-left w-full sm:w-auto">
+                   <div className="flex items-center justify-center sm:justify-start gap-2 mb-1 sm:mb-2">
+                     <h2 className="text-lg sm:text-xl font-semibold" style={{ color: '#1A3126' }}>
+                       {product.title}
+                     </h2>
+                     {product.featured && (
+                       <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold" style={{ backgroundColor: '#BB4E2C', color: 'white' }}>
+                         <Star size={10} fill="white" /> Featured
+                       </span>
+                     )}
+                   </div>
+                   <p className="text-base sm:text-lg font-bold mb-1 sm:mb-2" style={{ color: '#BB4E2C' }}>
+                     Rs. {product.pricing.price.toLocaleString()}
+                   </p>
+                   <p className="text-xs sm:text-sm font-semibold" style={{
+                     color: product.inventory.quantity > 0 ? '#1A3126' : '#BB4E2C'
+                   }}>
+                     {product.inventory.quantity > 0 ? '● In Stock' : '● Out of Stock'}
+                   </p>
+                 </div>
 
                 {/* Actions */}
                 <div className="flex flex-col sm:flex-col gap-2 sm:gap-3 w-full sm:w-auto">
@@ -319,9 +329,10 @@ export default function VendorProductsPage() {
           <AddProductForm
             onClose={() => setShowAddForm(false)}
             onSuccess={() => {
-              loadProducts();
+              loadProducts(1, 100);
               setShowAddForm(false);
             }}
+            featuredCount={featuredCount}
           />
         )}
       </div>

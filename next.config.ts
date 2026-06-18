@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["payload"],
   images: {
+    qualities: [75, 90],
     remotePatterns: [
       {
         protocol: "http",

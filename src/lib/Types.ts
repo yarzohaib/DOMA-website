@@ -13,6 +13,7 @@ export interface PublicVendor {
     slug: string;
     storeDescription?: string;
     status?: string;
+    deliveryCharges?: number;
     storeLogo?: {
         id?: string;
         url: string;

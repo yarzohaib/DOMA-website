@@ -9,6 +9,7 @@ import { X, Upload, Trash2, Plus } from "lucide-react";
 interface AddProductFormProps {
   onClose: () => void;
   onSuccess: () => void;
+  featuredCount: number;
 }
 
 interface Category {
@@ -45,12 +46,12 @@ const getAuthToken = (): string | null => {
   return null;
 };
 
-export default function AddProductForm({ onClose, onSuccess }: AddProductFormProps) {
+export default function AddProductForm({ onClose, onSuccess, featuredCount }: AddProductFormProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
-  
+
   // Form state
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -58,6 +59,7 @@ export default function AddProductForm({ onClose, onSuccess }: AddProductFormPro
   const [discountedPrice, setDiscountedPrice] = useState("");
   const [quantity, setQuantity] = useState("0");
   const [category, setCategory] = useState("");
+  const [featured, setFeatured] = useState(false);
   const [images, setImages] = useState<ImagePreview[]>([]);
   
   // Colors state
@@ -178,6 +180,7 @@ export default function AddProductForm({ onClose, onSuccess }: AddProductFormPro
         },
         images: uploadedImageIds.map(id => ({ image: id })),
         ...(colors.length > 0 && { colors }),
+        featured,
         status: "published",
       };
 
@@ -325,7 +328,7 @@ export default function AddProductForm({ onClose, onSuccess }: AddProductFormPro
             >
               <option value="">Select a value</option>
               {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
+                <option key={cat.id} value={cat.name}>
                   {cat.name}
                 </option>
               ))}
@@ -383,6 +386,38 @@ export default function AddProductForm({ onClose, onSuccess }: AddProductFormPro
               placeholder="0"
               min="0"
             />
+          </div>
+
+          {/* Featured */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Featured Product
+            </label>
+            <div
+              className={`flex items-start gap-3 p-4 border ${featured ? 'border-[#BB4E2C] bg-[#BB4E2C]/5' : 'border-gray-200'} transition-colors`}
+            >
+              <input
+                type="checkbox"
+                id="featured"
+                checked={featured}
+                onChange={(e) => setFeatured(e.target.checked)}
+                disabled={!featured && featuredCount >= 5}
+                className="mt-0.5 w-4 h-4 accent-[#BB4E2C] cursor-pointer disabled:cursor-not-allowed"
+              />
+              <div className="flex-1">
+                <label
+                  htmlFor="featured"
+                  className={`text-sm font-medium cursor-pointer ${!featured && featuredCount >= 5 ? 'text-gray-400' : 'text-[#1A3126]'}`}
+                >
+                  Feature this product on the homepage
+                </label>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {featuredCount >= 5 && !featured
+                    ? 'You have reached the limit of 5 featured products. Unfeature another product to feature this one.'
+                    : `${featuredCount}/5 featured slots used`}
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Colors */}

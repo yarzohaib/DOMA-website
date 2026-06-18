@@ -93,6 +93,8 @@ export function RoomRedesign() {
       const data = await response.json()
       if (!data.success) throw new Error(data.error || 'Redesign failed')
 
+      console.log('RAW matchedProducts:', JSON.stringify(data.data.matchedProducts, null, 2))
+
       setResult({
         redesignedImage: data.data.redesignedImage,
         style: data.data.style,
@@ -393,47 +395,59 @@ export function RoomRedesign() {
         </div>
 
         {/* ── Shop the Look ── */}
-        {result?.matchedProducts && result.matchedProducts.length > 0 && (
-          <div className="mt-16">
-            <div className="flex items-center gap-3 mb-2">
-              <ShoppingBag className="w-5 h-5 text-brand-orange" />
-              <h3 className="text-brand-green text-2xl font-serif">Shop This Room</h3>
-              <span className="bg-brand-orange text-brand-offwhite text-xs font-bold px-2.5 py-1 rounded-full">
-                {result.matchedProducts.length} DOMA products used
-              </span>
-            </div>
-            <p className="text-brand-green/50 text-sm mb-8">
-              These products from the DOMA catalog were used to style your room. Click Shop to purchase.
-            </p>
+        {(() => {
+          const validProducts = result?.matchedProducts?.filter(
+            (p) => p.productId && p.productId !== 'null'
+          ) ?? []
+          if (!result || validProducts.length === 0) return null
+          return (
+            <div className="mt-16">
+              <div className="flex items-center gap-3 mb-2">
+                <ShoppingBag className="w-5 h-5 text-brand-orange" />
+                <h3 className="text-brand-green text-2xl font-serif">Shop This Room</h3>
+                <span className="bg-brand-orange text-brand-offwhite text-xs font-bold px-2.5 py-1 rounded-full">
+                  {validProducts.length} DOMA products used
+                </span>
+              </div>
+              <p className="text-brand-green/50 text-sm mb-8">
+                These products from the DOMA catalog were used to style your room. Click Shop to purchase.
+              </p>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {result.matchedProducts.map((product) => (
-                <Link
-                  key={product.productId}
-                  href={`/products/${product.productId}`}
-                  className="group overflow-hidden rounded-xl transition-shadow duration-300 hover:shadow-md"
-                >
-                  <div className="relative aspect-square overflow-hidden bg-[#ffffff]/60">
-                    <Image
-                      src={product.imageUrl}
-                      alt={product.name}
-                      fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-                  <div className="p-4 bg-white">
-                    <h3 className="text-sm font-medium text-[#1A3126] mb-1 line-clamp-2">
-                      {product.name}
-                    </h3>
-                    <p className="text-sm font-semibold text-[#BB4E2C]">
-                      Rs. {(product.price ?? 0).toLocaleString()}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                {validProducts.map((product) => (
+                  <Link
+                    key={product.productId}
+                    href={`/products/${product.productId}`}
+                    className="group overflow-hidden rounded-xl transition-shadow duration-300 hover:shadow-md"
+                  >
+                    <div className="relative aspect-square overflow-hidden bg-[#f5f0eb]">
+                      {product.imageUrl ? (
+                        <Image
+                          src={product.imageUrl}
+                          alt={product.name || product.item || 'Product'}
+                          fill
+                          className="object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-brand-green/20">
+                          <ShoppingBag className="w-10 h-10" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-4 bg-white">
+                      <h3 className="text-sm font-medium text-[#1A3126] mb-1 line-clamp-2">
+                        {product.name || product.item || 'Untitled Product'}
+                      </h3>
+                      <p className="text-sm font-semibold text-[#BB4E2C]">
+                        Rs. {(product.price ?? 0).toLocaleString()}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )
+        })()}
       </div>
     </div>
   )
